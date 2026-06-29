@@ -13,7 +13,7 @@ import {
 import { useSearchParams, useRouter } from 'expo-router';
 import { supabase } from '../../src/lib/supabase';
 
-export default function Register() {
+export default function Verify() {
   const params = useSearchParams();
   const router = useRouter();
   const [phone, setPhone] = useState((params.phone as string) ?? '+963');

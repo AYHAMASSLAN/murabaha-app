@@ -1,16 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View,
   Text,
   FlatList,
   TextInput,
   ActivityIndicator,
+  RefreshControl,
   TouchableOpacity,
   Image,
   StyleSheet,
   Dimensions,
 } from 'react-native';
 import { useRouter, Link } from 'expo-router';
+import { useAuth } from '../src/contexts/AuthContext';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { supabase } from '../src/lib/supabase';
 import type { ProductsRow } from '../src/types/database';
@@ -24,6 +26,7 @@ export default function Catalog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const router = useRouter();
+  const { user, signOut } = useAuth();
 
   useEffect(() => {
     async function loadProducts() {
@@ -50,7 +53,7 @@ export default function Catalog() {
     [products, searchText],
   );
 
-  const renderProduct = ({ item }: { item: ProductsRow }) => {
+  const renderProduct = useCallback(({ item }: { item: ProductsRow }) => {
     return (
       <TouchableOpacity
         style={styles.card}
@@ -67,15 +70,42 @@ export default function Catalog() {
         <Text style={styles.productPrice}>${item.price_usd.toFixed(2)}</Text>
       </TouchableOpacity>
     );
+  }, [router]);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const { data, error: fetchError } = await supabase
+        .from('products')
+        .select('id, name, price_usd, image_url, description')
+        .order('name', { ascending: true });
+      if (fetchError) {
+        // ignore here; use existing error state
+      } else if (data) {
+        setProducts(data as ProductsRow[]);
+      }
+    } catch (e) {
+      // ignore
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>Murabaha Catalog</Text>
-        <Link href="/login" style={styles.loginLink}>
-          <Text style={styles.loginText}>تسجيل دخول</Text>
-        </Link>
+        {user ? (
+          <TouchableOpacity onPress={signOut} style={styles.loginLink}>
+            <Text style={styles.loginText}>تسجيل خروج</Text>
+          </TouchableOpacity>
+        ) : (
+          <Link href="/login" style={styles.loginLink}>
+            <Text style={styles.loginText}>تسجيل دخول</Text>
+          </Link>
+        )}
       </View>
       <Text style={styles.subtitle}>ابحث عن المنتج الذي تريد شرائه بالتقسيط.</Text>
       <TextInput
@@ -96,6 +126,10 @@ export default function Catalog() {
           numColumns={COLUMN_COUNT}
           columnWrapperStyle={styles.columnWrapper}
           contentContainerStyle={styles.listContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          initialNumToRender={4}
+          maxToRenderPerBatch={6}
+          windowSize={10}
           ListEmptyComponent={<Text style={styles.emptyText}>لا يوجد منتجات مطابقة.</Text>}
         />
       )}
